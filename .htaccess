@@ -8,6 +8,11 @@ RedirectMatch 404 /\.git
 <FilesMatch "^(\.env(\..*)?|\.cpanel\.yml|\.gitignore|\.gitkeep|composer\.(json|lock))$">
   Require all denied
 </FilesMatch>
+# Backups, bancos, logs e pacotes nunca são servidos (nem se alguém deixar um na pasta)
+<FilesMatch "\.(sql|sqlite[0-9]?|db|bak|old|orig|save|swp|log|zip|tar|gz|tgz|rar|7z|ini|env|sh)$">
+  Require all denied
+</FilesMatch>
+ServerSignature Off
 
 Options -Indexes -MultiViews
 DirectoryIndex index.html
@@ -18,6 +23,21 @@ AddType application/manifest+json .webmanifest
 
 <IfModule mod_rewrite.c>
 RewriteEngine On
+
+# --- 0) Segurança (após a invasão de dez/2026) ---
+# a) Só executam os PHP do próprio site. Qualquer outro script (webshell plantado por FTP,
+#    em qualquer pasta, inclusive "foto.php.jpg" ou "x.php/qualquer-coisa") recebe 403.
+#    Criou um PHP novo no painel? Acrescente o nome na lista abaixo.
+RewriteCond $1 !^(blog|blog-post|sitemap|llms-full)$
+RewriteCond $1 !^painel-admin/(index|login|logout|dashboard|leads|lead|lead_action|leads_export|download|blog|blog_edit|upload|fleet|fleet_edit|fleet_upload|denuncias|denuncia_foto|scripts|settings|users|user_edit|profile|diagnostico|install)$
+RewriteCond $1 !^painel-admin/api/(lead|fleet|embed\.js|site|denuncia|blog)$
+RewriteRule ^(.+?)\.(php[0-9]?|phtml|phar|pht|phps|cgi|pl|py|sh)(\.|/|$) - [F,NC]
+# b) Páginas .html só existem na raiz: página falsa plantada em pasta (phishing) recebe 403.
+RewriteRule ^[^/]+/.*\.(s?html?|xhtml)$ - [F,NC]
+# c) Pastas internas do painel (banco, currículos, código), mesmo se o .htaccess delas sumir.
+RewriteRule ^painel-admin/(data|inc|tools)(/|$) - [F,NC]
+# d) Arquivos e pastas ocultos (.git, .env, .ftpquota...), exceto .well-known (SSL).
+RewriteRule (^|/)\.(?!well-known(/|$)) - [F]
 
 # BASE = pasta onde o site está ("/" na raiz)
 RewriteCond %{REQUEST_URI}::$1 ^(.*?/)(.*)::\2$
@@ -169,6 +189,10 @@ RewriteRule ^canal-de-denuncia$ Denuncia.dc.html [L,NC]
 <IfModule mod_headers.c>
   Header always set X-Content-Type-Options "nosniff"
   Header always set Referrer-Policy "strict-origin-when-cross-origin"
+  Header always set X-Frame-Options "SAMEORIGIN"
+  Header always set Strict-Transport-Security "max-age=31536000" "expr=%{HTTPS} == 'on'"
+  Header always unset X-Powered-By
+  Header unset X-Powered-By
   Header always set Permissions-Policy "camera=(), microphone=(), geolocation=()"
   <FilesMatch "\.(webp|jpe?g|png|gif|svg|ico|woff2?)$">
     Header set Cache-Control "public, max-age=2592000"

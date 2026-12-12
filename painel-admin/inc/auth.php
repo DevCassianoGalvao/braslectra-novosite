@@ -19,6 +19,22 @@ function start_session(): void
     session_start();
 }
 
+/** Impressão digital da senha atual: muda quando a senha muda, invalidando sessões antigas. */
+function session_fingerprint(array $u): string
+{
+    return hash_hmac('sha256', (string) $u['id'] . '|' . (string) $u['password_hash'], session_name());
+}
+
+/** Grava o usuário na sessão (login ou troca da própria senha). */
+function bind_session(array $u): void
+{
+    start_session();
+    session_regenerate_id(true);
+    $_SESSION['uid'] = (int) $u['id'];
+    $_SESSION['fp'] = session_fingerprint($u);
+    $_SESSION['born'] = $_SESSION['seen'] = time();
+}
+
 function users_count(): int
 {
     return (int) scalar('SELECT COUNT(*) FROM users');
@@ -36,10 +52,16 @@ function current_user(): ?array
         return $user = null;
     }
     $u = row('SELECT * FROM users WHERE id = ? AND active = 1', [$id]);
-    if (!$u) {
-        unset($_SESSION['uid']);
+    $t = time();
+    $expired = ($t - (int) ($_SESSION['seen'] ?? 0)) > (int) cfg('session_idle', 7200)
+        || ($t - (int) ($_SESSION['born'] ?? 0)) > (int) cfg('session_max', 43200);
+    // senha trocada (por você ou pelo admin) derruba todas as outras sessões abertas
+    if (!$u || $expired || !hash_equals(session_fingerprint($u), (string) ($_SESSION['fp'] ?? ''))) {
+        $_SESSION = [];
+        session_regenerate_id(true);
         return $user = null;
     }
+    $_SESSION['seen'] = $t;
     $u['perm'] = json_decode((string) $u['perms'], true) ?: [];
     return $user = $u;
 }
@@ -162,11 +184,10 @@ function attempt_login(string $email, string $password): array
         return [false, 'E-mail ou senha incorretos.'];
     }
     if (password_needs_rehash($u['password_hash'], PASSWORD_DEFAULT)) {
-        q('UPDATE users SET password_hash = ? WHERE id = ?', [password_hash($password, PASSWORD_DEFAULT), $u['id']]);
+        $u['password_hash'] = password_hash($password, PASSWORD_DEFAULT);
+        q('UPDATE users SET password_hash = ? WHERE id = ?', [$u['password_hash'], $u['id']]);
     }
-    start_session();
-    session_regenerate_id(true);
-    $_SESSION['uid'] = (int) $u['id'];
+    bind_session($u);
     unset($_SESSION['csrf']);
     q('UPDATE users SET last_login = ? WHERE id = ?', [now(), $u['id']]);
     q('DELETE FROM rate_limits WHERE bucket IN (?, ?)', [$b1, $b2]);

@@ -12,6 +12,12 @@ $cfg = [
     'base_path'    => null,
     // URL pública do site (usada em links de e-mails). Ex.: 'https://www.braslectra.com.br'
     'site_url'     => '',
+    // Domínios aceitos no cabeçalho Host. Links de e-mail e URLs absolutas nunca usam outro
+    // (impede que um Host falso coloque um link de phishing nos avisos de lead). [] = aceitar qualquer um.
+    'trusted_hosts' => ['www.braslectra.com.br', 'braslectra.com.br'],
+    // Sessão do painel: sai sozinho após este tempo sem uso / tempo máximo logado (segundos).
+    'session_idle'  => 7200,
+    'session_max'   => 43200,
     'debug'        => false,
 ];
 

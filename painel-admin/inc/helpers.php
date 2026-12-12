@@ -52,11 +52,21 @@ function url(string $path = ''): string
     return admin_base() . '/' . ltrim($path, '/');
 }
 
+/** Host da requisição, desde que seja um domínio confiável (config 'trusted_hosts'); senão, o primeiro da lista. */
+function safe_host(): string
+{
+    $host = strtolower((string) ($_SERVER['HTTP_HOST'] ?? 'localhost'));
+    $trusted = array_map('strtolower', (array) cfg('trusted_hosts', []));
+    if (!$trusted || in_array($host, $trusted, true) || preg_match('/^(localhost|127\.0\.0\.1)(:\d+)?$/', $host)) {
+        return $host;
+    }
+    return $trusted[0];
+}
+
 function abs_url(string $path = ''): string
 {
     $scheme = is_https() ? 'https' : 'http';
-    $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
-    return $scheme . '://' . $host . url($path);
+    return $scheme . '://' . safe_host() . url($path);
 }
 
 function redirect(string $path, int $code = 302): void

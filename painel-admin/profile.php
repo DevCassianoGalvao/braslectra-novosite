@@ -23,8 +23,9 @@ if (is_post()) {
         } elseif ($new !== $rep) {
             flash('err', 'As senhas novas não conferem.');
         } else {
-            q('UPDATE users SET password_hash = ? WHERE id = ?', [password_hash($new, PASSWORD_DEFAULT), $u['id']]);
-            session_regenerate_id(true);
+            $u['password_hash'] = password_hash($new, PASSWORD_DEFAULT);
+            q('UPDATE users SET password_hash = ? WHERE id = ?', [$u['password_hash'], $u['id']]);
+            bind_session($u); // esta sessão continua; as outras (outros aparelhos) caem
             flash('ok', 'Senha alterada com sucesso.');
         }
     }

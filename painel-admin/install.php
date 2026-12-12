@@ -6,6 +6,17 @@ start_session();
 if (users_count() > 0) {
     redirect('login.php');
 }
+// Sem usuários (banco novo ou apagado), qualquer visitante poderia virar administrador.
+// Por isso a instalação só abre se existir o arquivo painel-admin/data/instalar.txt (crie pelo
+// Gerenciador de Arquivos/FTP e apague depois de criar o administrador).
+$unlock = dirname((string) cfg('db_path')) . '/instalar.txt';
+if (!is_file($unlock)) {
+    http_response_code(403);
+    view_header(['title' => 'Instalação bloqueada']);
+    echo '<div class="login"><h2>Instalação bloqueada</h2><p class="sub">Para criar o administrador, crie o arquivo <code>painel-admin/data/instalar.txt</code> pelo Gerenciador de Arquivos da hospedagem e recarregue esta página.</p></div>';
+    view_footer();
+    exit;
+}
 
 $err = '';
 $vals = ['name' => '', 'email' => ''];
@@ -35,6 +46,7 @@ if (is_post()) {
             $r = import_blog_seed($seed, $adminId);
             $msg .= ' ' . $r['imported'] . ' artigos do site antigo importados para o blog.';
         }
+        @unlink($unlock);
         flash('ok', $msg);
         redirect('login.php');
     }
